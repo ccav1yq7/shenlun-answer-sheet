@@ -7,6 +7,7 @@ interface Line {
 }
 
 export interface FenbiPaper {
+  bankYear?: number
   title: string
   materials: string
   sections: { label: string; text: string }[]

@@ -1,3 +1,4 @@
+import { ExamBank } from './bank/ExamBank'
 import { ReviewNotes } from './components/ReviewNotes'
 import { orderReadingMarks, questionReadingSources } from './document/readingOrder'
 import { hasFenbiAssistant, requestFenbiAssistant } from './document/fenbiAssistant'
@@ -153,6 +154,7 @@ export default function App() {
   const [showQuestion, setShowQuestion] = useState(true)
   const [cardCollapsed, setCardCollapsed] = useState(false)
   const readerOnly = Boolean(question && showQuestion && cardCollapsed)
+  const [showBank, setShowBank] = useState(false)
   const [importingQuestion, setImportingQuestion] = useState(false)
   const [selection, setSelection] = useState({ start: 0, end: 0 })
   const [zoomMode, setZoomMode] = useState<'fit' | number>(defaults.zoom ?? 'fit')
@@ -1143,6 +1145,7 @@ export default function App() {
         }}
       >
           <div className="toolbar-row">
+            <button type="button" className="btn" onClick={() => setShowBank(true)}>历年真题</button>
             <button type="button" className="btn" onClick={() => setImportingQuestion(true)}>
               {question ? '编辑题目' : '导入题目'}
             </button>
@@ -1601,6 +1604,30 @@ export default function App() {
               }}
               onClose={() => { setPracticeDialog(null); setOpenWebdav(false) }} />
           )}
+          {showBank && <ExamBank onClose={() => setShowBank(false)} onChoose={(exam) => {
+            if ((question || marks.length || sheet.blocks.some(block => block.text.trim()))
+              && (!currentPractice || unsaved) && !window.confirm('打开真题会替换当前未保存的练习，继续吗？')) return
+            const item = exam.paper!.questions[exam.questionIndex ?? 0]
+            const fresh = createSheet('single', importedCapacity(item))
+            const block = fresh.blocks[0]
+            block.title = item.label
+            setSheet({ ...fresh, columns: sheet.columns, profileKey: sheet.profileKey, showTemplate: sheet.showTemplate })
+            setActiveBlockId(block.id)
+            setSelection({ start: 0, end: 0 })
+            editorRef.current?.setValue('', 0)
+            questionAnswers.current.clear()
+            undoStack.current = []
+            redoStack.current = []
+            lastPush.current = { time: 0, blockId: '' }
+            setMarkSets([{ id: 'original', name: '第 1 套标记', marks: [] }])
+            setMarkSetId('original')
+            setCurrentPractice(null)
+            rememberPracticeLocation(null)
+            setAutosaveState('idle')
+            setQuestion(exam)
+            setShowQuestion(true)
+            setShowBank(false)
+          }} />}
           {importingQuestion && (
             <QuestionImport
               question={question}

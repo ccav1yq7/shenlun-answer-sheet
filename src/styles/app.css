@@ -1399,3 +1399,10 @@ select:focus-visible,
   color: #284f83;
   font-size: 14px;
 }
+
+.exam-entry { border-top: 1px solid var(--line); padding: 16px 0; }
+.exam-entry p { font-size: 13px; margin: 6px 0 12px; }
+.exam-entry div { display: flex; flex-wrap: wrap; gap: 8px; }
+.question-import.exam-pages { width: min(1100px, 97vw); }
+.exam-pages button { position: sticky; top: 0; display: block; margin-left: auto; }
+.exam-pages img { width: 100%; display: block; margin: 10px 0; }

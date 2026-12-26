@@ -1,3 +1,4 @@
+import { ExamPages } from '../bank/ExamBank'
 import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { AnnotatedText } from './AnnotatedText'
@@ -194,6 +195,7 @@ export function QuestionPane({ question, onQuestionChange, zoomOffset, widthPerc
       <div className="question-prompt-content" id="question-prompt-panel" hidden={!display.showPrompt}
         role={questions.length > 1 ? 'tabpanel' : undefined}
         aria-labelledby={questions.length > 1 ? `question-prompt-panel-tab-${questionIndex}` : undefined}>
+        {question.paper?.bankYear && <ExamPages year={question.paper.bankYear} />}
         <AnnotatedText key={`${activeMarkSet.id}-prompt-${questionIndex}`} text={prompt} source={`prompt-${questionIndex}`}
           heading="题干" label={questions[questionIndex]?.label ?? '题干'} marks={marks} noteNumbers={noteNumbers} presets={presets} notePreferences={notePreferences} onSave={onSaveMark} onRemove={onRemoveMark} />
       </div>
