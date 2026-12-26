@@ -13,11 +13,14 @@ export async function* pdfReadingPages(
   question: ImportedQuestion,
   content: { prompt: boolean; materials: boolean },
   sets: ReadingMarkSet[],
+  full = false,
 ): AsyncGenerator<Blob> {
   const promptIndex = question.questionIndex ?? 0
   const sections = materialSections(question.materials)
   const sources = [
-    ...(content.prompt && question.prompt ? [{
+    ...(content.prompt && full && question.paper ? question.paper.questions.map((item, i) => ({
+      label: item.label, source: `prompt-${i}`, text: item.prompt,
+    })).reverse() : content.prompt && question.prompt ? [{
       label: '作答要求', source: `prompt-${promptIndex}`,
       text: question.paper?.questions[promptIndex]?.prompt ?? question.prompt,
     }] : []),

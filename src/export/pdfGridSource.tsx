@@ -15,7 +15,7 @@ export async function* pdfGridSources(
   profile: LayoutProfile,
   forceA4: boolean,
   plain: boolean,
-  questionPrompt: string,
+  questionPrompt: string | string[],
 ): AsyncGenerator<GridPdfSource> {
   const source = document.createElement('div')
   source.setAttribute('aria-hidden', 'true')
@@ -33,7 +33,8 @@ export async function* pdfGridSources(
       const header = plain ? 0 : display && !display.instructions
         ? 8 + (display.title ? 27 : 0) + (display.identity ? 9 : 0) + (display.name ? 17 : 0)
         : undefined
-      const prompt = plain ? '' : answerCardPrompt(card, questionPrompt)
+      const prompt = plain ? '' : answerCardPrompt(card, typeof questionPrompt === 'string'
+        ? questionPrompt : questionPrompt[sheet.blocks.findIndex(item => item.id === block.id)] ?? '')
       const measurePrompt = (layout: Parameters<typeof promptHeightFor>[3]) =>
         promptHeightFor(prompt, answerCardPromptFontSize(card), card?.showPromptTitle !== false, layout)
       const rows = Math.ceil(block.capacity / sheet.columns)

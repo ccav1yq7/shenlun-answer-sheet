@@ -5,24 +5,26 @@ import type { ImportedQuestion } from '../components/QuestionImport'
 const pages = import.meta.glob<string>('./*.jpg', { eager: true, import: 'default' })
 
 export function ExamBank({ onChoose, onClose }: {
-  onChoose: (question: ImportedQuestion) => void
+  onChoose: (question: ImportedQuestion, full: boolean) => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog className="question-import" ref={dialog} onClose={onClose} aria-label="历年真题">
     <h2>广东选调生 · 申论真题</h2>
-    <p>选择起始题，作答时可切换全卷三题。回忆版可能有错漏。</p>
+    <p>套卷共用一张答题卡，单题可独立练习。回忆版可能有错漏。</p>
     {exams.map(({year, title, sections, questions}) => (
       <section key={year} className="exam-entry">
         <strong>{title}</strong>
         <p>{sections.length} 则材料 · {year === 2026 ? '可核对扫描原页，暂无解析' : '附整卷参考答案'}</p>
-        <div>{questions.map(({label, prompt, capacity}, questionIndex) =>
-          <button className="btn" type="button" key={label} onClick={() => {
+        <div>{[null, ...questions].map((item, i) =>
+          <button className={item ? 'btn' : 'btn btn--primary'} type="button" key={i} onClick={() => {
+            const questionIndex = Math.max(0, i - 1)
+            const {label, prompt} = questions[questionIndex]
             const materials = sections.map(item => item.label + '\n' + item.text).join('\n\n')
             onChoose({ materials, prompt: label + '\n' + prompt, questionIndex,
-              paper: { title, materials, sections, questions, bankYear: year } })
-          }}>{label} · {year === 2025 && questionIndex === 2 ? '800–1000' : capacity} 字</button>)}</div>
+              paper: { title, materials, sections, questions, bankYear: year } }, !item)
+          }}>{item ? item.label + ' · ' + (year === 2025 && i === 3 ? '800–1000' : item.capacity) + ' 字' : '套卷练习'}</button>)}</div>
       </section>
     ))}
     <div className="question-import-actions"><button className="btn" onClick={onClose}>取消</button></div>

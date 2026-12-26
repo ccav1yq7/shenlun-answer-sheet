@@ -148,9 +148,19 @@ export default function App() {
       setMarkSets((sets) => sets.map((set) => set.id === activeMarkSet.id ? { ...set, name } : set))
     }
   }
-  const [question, setQuestion] = useState<ImportedQuestion | null>(null)
-  const questionRef = useRef(question)
-  questionRef.current = question
+  const [storedQuestion, setQuestion] = useState<ImportedQuestion | null>(null)
+  const bankFull = sheet.mode === 'full' && !!storedQuestion?.paper?.bankYear
+  const question = useMemo(() => {
+    if (!bankFull || !storedQuestion?.paper) return storedQuestion
+    const index = sheet.blocks.findIndex(block => block.id === activeBlockId)
+    const item = storedQuestion.paper.questions[index]
+    return item ? { ...storedQuestion, questionIndex: index, prompt: item.label + '\n' + item.prompt } : storedQuestion
+  }, [storedQuestion, bankFull, sheet.blocks, activeBlockId])
+  const exportQuestion = bankFull && question?.paper ? {
+    ...question, prompt: question.paper.questions.map(q => q.label + '\n' + q.prompt).join('\n\n'),
+  } : question
+  const questionRef = useRef(exportQuestion)
+  questionRef.current = exportQuestion
   const [showQuestion, setShowQuestion] = useState(true)
   const [cardCollapsed, setCardCollapsed] = useState(false)
   const readerOnly = Boolean(question && showQuestion && cardCollapsed)
@@ -379,6 +389,15 @@ export default function App() {
     if (!question?.paper || index === question.questionIndex) return
     const selected = question.paper.questions[index]
     if (!selected) return
+    if (bankFull) {
+      const target = sheet.blocks[index]
+      if (!target) return
+      setActiveBlockId(target.id)
+      setSelection({ start: 0, end: 0 })
+      editorRef.current?.setValue(target.text, 0)
+      requestAnimationFrame(() => editorRef.current?.focusAt(0))
+      return
+    }
     questionAnswers.current.set(question.questionIndex ?? 0, { sheet, activeBlockId })
     const capacity = importedCapacity(selected)
     const restored = questionAnswers.current.get(index)
@@ -816,6 +835,26 @@ export default function App() {
   const handleModeChange = useCallback(
     (mode: AnswerSheet['mode']) => {
       if (mode === sheet.mode) return
+      if (question?.paper?.bankYear) {
+        const index = question.questionIndex ?? 0
+        const blocks = mode === 'full' ? question.paper.questions.map((item, i) => {
+          if (i === index) return activeBlock
+          const saved = questionAnswers.current.get(i)
+          return saved?.sheet.blocks.find(b => b.id === saved.activeBlockId)
+            ?? createBlock(item.label, importedCapacity(item))
+        }) : [activeBlock]
+        questionAnswers.current.clear()
+        if (mode === 'single') sheet.blocks.forEach((block, i) => {
+          if (i !== index) questionAnswers.current.set(i, {
+            sheet: { ...sheet, mode: 'single', blocks: [block] }, activeBlockId: block.id,
+          })
+        })
+        setQuestion(question)
+        setSheet({ ...sheet, mode, blocks })
+        undoStack.current = []
+        redoStack.current = []
+        return
+      }
       const hasContent = sheet.blocks.some((b) => b.text.trim().length > 0)
       if (hasContent && !window.confirm('切换模式会新建答题卡，当前所有作答内容将丢失。确定继续吗？')) return
       const next = createSheet(mode, activeBlock.capacity)
@@ -826,7 +865,7 @@ export default function App() {
       setSelection({ start: 0, end: 0 })
       editorRef.current?.setValue('', 0)
     },
-    [activeBlock.capacity, sheet.blocks, sheet.mode],
+    [activeBlock, sheet, question],
   )
 
   const handleReset = useCallback(() => {
@@ -984,7 +1023,7 @@ export default function App() {
     const selectedSets = question && ((options.prompt && question.prompt) || (options.materials && question.materials))
       ? pdfMarkChoices.filter((choice) => options.markIds.includes(choice.id)) : []
     const packet = { title: question?.paper?.title || currentPractice?.name || '申论练习', cover: options.cover }
-    const front = selectedSets.length ? [] : questionBlocks(question, options).reverse().map((block) => ({
+    const front = selectedSets.length ? [] : questionBlocks(exportQuestion, options).reverse().map((block) => ({
       ...block, title: block.title === '材料' ? '给定材料' : '作答要求',
     }))
     const blocks = options.answer
@@ -1007,9 +1046,10 @@ export default function App() {
         const grid = options.style !== 'text' && blocks.length > 0
         const textBlocks = grid ? front : [...front, ...blocks]
         await exportGridPdf(
-          grid ? pdfGridSources(host, blocks, sheet, profile, paperSize === 'a4', options.style === 'plain-grid', questionPrompt) : undefined,
+          grid ? pdfGridSources(host, blocks, sheet, profile, paperSize === 'a4', options.style === 'plain-grid',
+            bankFull ? question!.paper!.questions.map(item => item.prompt) : questionPrompt) : undefined,
           textBlocks.length ? { ...sheet, blocks: textBlocks } : undefined,
-          question && selectedSets.length ? pdfReadingPages(host, question, options, selectedSets) : undefined,
+          question && selectedSets.length ? pdfReadingPages(host, question, options, selectedSets, bankFull) : undefined,
           packet,
         )
         showToast('已导出 PDF')
@@ -1024,7 +1064,7 @@ export default function App() {
 
   const handleExport = async (format: '图片' | 'Word') => {
     if (exporting) return
-    const frontBlocks = questionBlocks(question, exportContent)
+    const frontBlocks = questionBlocks(exportQuestion, exportContent)
     if (exportContent.notes && activeMarks.length) frontBlocks.push(readingNotesBlock(activeMarks))
     if (exportContent.review && currentCard.review.trim()) {
       frontBlocks.push({ ...createBlock('复盘笔记', 0, false), text: currentCard.review })
@@ -1262,6 +1302,7 @@ export default function App() {
                     <span style={{ opacity: 0.65, marginLeft: 4 }}>{b.capacity}字</span>
                   </button>
                 ))}
+                {!bankFull && <>
                 <button
                   type="button"
                   className="chip chip--ghost"
@@ -1278,6 +1319,7 @@ export default function App() {
                 >
                   － 删除本题
                 </button>
+                </>}
               </div>
             </div>
           )}
@@ -1604,11 +1646,16 @@ export default function App() {
               }}
               onClose={() => { setPracticeDialog(null); setOpenWebdav(false) }} />
           )}
-          {showBank && <ExamBank onClose={() => setShowBank(false)} onChoose={(exam) => {
+          {showBank && <ExamBank onClose={() => setShowBank(false)} onChoose={(exam, full) => {
             if ((question || marks.length || sheet.blocks.some(block => block.text.trim()))
               && (!currentPractice || unsaved) && !window.confirm('打开真题会替换当前未保存的练习，继续吗？')) return
             const item = exam.paper!.questions[exam.questionIndex ?? 0]
             const fresh = createSheet('single', importedCapacity(item))
+            if (full && exam.paper) {
+              fresh.mode = 'full'
+              fresh.blocks = exam.paper.questions.map(q => createBlock(q.label, importedCapacity(q)))
+            }
+            setCardCollapsed(false)
             const block = fresh.blocks[0]
             block.title = item.label
             setSheet({ ...fresh, columns: sheet.columns, profileKey: sheet.profileKey, showTemplate: sheet.showTemplate })
